@@ -1,104 +1,238 @@
 /**
- * StudySprint home — a warm welcome and a live peek at open rooms.
+ * Student dashboard (/home) — Phase 1 rebuild.
+ *
+ * Personalized from the student's real records: greeting + exam
+ * countdown (profiles), XP / level / streak / daily goal (progress),
+ * recommended rooms on their exam track (study-rooms), recent activity
+ * and weekly minutes (activity). A student with no profile yet gets the
+ * setup card; every other block shows an honest empty state — nothing
+ * here is seeded or faked.
  */
 
 import { Link } from 'react-router-dom'
-import { useAuthProfileReady, useQuery } from 'deepspace'
+import { useAuth, useAuthProfileReady, useQuery } from 'deepspace'
+import { ArrowRight, CalendarClock } from 'lucide-react'
+import type { StudentProfile } from '../../schemas/profiles-schema'
+import type { StudentProgress } from '../../schemas/progress-schema'
+import type { ActivityEvent } from '../../schemas/activity-schema'
 import type { StudyRoom } from '../../schemas/study-rooms-schema'
-import { Badge } from '../../components/ui'
+import { daysBetween, todayISO } from '../../lib/rooms'
+import GiaMascot from '../../components/brand/GiaMascot'
+import ProfileSetupCard from '../../components/dashboard/ProfileSetupCard'
+import ProgressCard from '../../components/dashboard/ProgressCard'
+import WeeklyProgress from '../../components/dashboard/WeeklyProgress'
+import ActivityFeed from '../../components/dashboard/ActivityFeed'
+import RecommendedRooms from '../../components/dashboard/RecommendedRooms'
+import ReadinessCard from '../../components/academy/ReadinessCard'
+import DailyChallengePanel from '../../components/gamification/DailyChallengePanel'
+import BadgesCard from '../../components/gamification/BadgesCard'
+import AvatarCard from '../../components/gamification/AvatarCard'
+import { useBadgeEngine } from '../../components/gamification/useAwardBadge'
+import { useStandingsSync } from '../../components/gamification/useStandingsSync'
 
-export default function HomePage() {
-  const { isSignedIn, user } = useAuthProfileReady({ requireUser: true })
-  const { records: rooms, status } = useQuery<StudyRoom>('study-rooms', {
+function greetingForHour(hour: number): string {
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
+}
+
+export default function Home() {
+  const { userId } = useAuth()
+  const { user, isSignedIn } = useAuthProfileReady({ requireUser: true })
+  const uid = userId ?? '__none__'
+
+  const { records: profiles, status: profileStatus } = useQuery<StudentProfile>(
+    'profiles',
+    { where: { userId: uid } },
+  )
+  const { records: progressRows } = useQuery<StudentProgress>('progress', {
+    where: { userId: uid },
+  })
+  const { records: activity } = useQuery<ActivityEvent>('activity', {
+    where: { userId: uid },
+    orderBy: 'createdAt',
+    orderDir: 'desc',
+    limit: 40,
+  })
+  const { records: rooms } = useQuery<StudyRoom>('study-rooms', {
     orderBy: 'createdAt',
   })
-  const latest = [...rooms].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3)
-  const firstName = user?.name?.split(/\s+/)[0]
+  // Phase 5: award any badges the student's records have earned, and
+  // keep their weekly leaderboard row fresh while they're opted in.
+  const { myBadges } = useBadgeEngine()
+  useStandingsSync()
 
-  return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
-      <div className="rounded-3xl bg-gradient-to-br from-amber-100 via-orange-50 to-violet-100 p-8 dark:from-amber-950 dark:via-background dark:to-violet-950 sm:p-10">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          {isSignedIn && firstName ? `Welcome back, ${firstName}! 👋` : 'Welcome to StudySprint 👋'}
-        </h1>
-        <p className="mt-3 max-w-2xl leading-relaxed text-muted-foreground">
-          StudySprint is where students revise together: live rooms for your exam
-          subject, shared notes, a 25-minute focus sprint timer, and Gia, your AI
-          study buddy. Built for <strong>New York Regents</strong> and{' '}
-          <strong>CSEC / CAPE</strong> students — because the night before the exam
-          is not the time to study alone.
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
+  if (!isSignedIn) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
+        <div className="rounded-3xl border border-border bg-card p-8 text-center shadow-[var(--shadow-card)]">
+          <div className="flex justify-center">
+            <GiaMascot size={96} animated />
+          </div>
+          <h1 className="mt-4 text-3xl font-bold tracking-tight">
+            Welcome to StudySprint
+          </h1>
+          <p className="mx-auto mt-3 max-w-md leading-relaxed text-muted-foreground">
+            Live study rooms for Regents, CSEC and CAPE students — shared
+            notes, 25-minute focus sprints, and Gia, your AI study buddy.
+          </p>
+          <p className="mt-5 text-sm text-muted-foreground">
+            Use <strong className="text-foreground">Sign in</strong> (top
+            right) to create your free account — it takes under a minute.
+            Your dashboard, XP and streaks live here once you're in.
+          </p>
           <Link
             to="/rooms"
-            className="inline-flex h-11 items-center justify-center rounded-md bg-primary px-6 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+            className="mt-6 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
           >
-            Find a study room
-          </Link>
-          <Link
-            to="/assistant"
-            className="inline-flex h-11 items-center justify-center rounded-md border border-input bg-background px-6 text-sm font-medium shadow-sm transition-colors hover:bg-accent"
-          >
-            Ask Gia a question
+            Browse study rooms
+            <ArrowRight className="h-4 w-4" aria-hidden />
           </Link>
         </div>
       </div>
+    )
+  }
 
-      <section className="mt-10">
-        <div className="mb-4 flex items-baseline justify-between">
-          <h2 className="text-lg font-semibold">Fresh rooms</h2>
-          <Link to="/rooms" className="text-sm font-medium text-primary underline">
-            See all rooms
-          </Link>
-        </div>
-        {status === 'loading' && <p className="text-sm text-muted-foreground">Loading rooms…</p>}
-        {status === 'ready' && latest.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No rooms yet today. Be the first to open one — your classmates will thank you.
+  const profileRecord = profiles[0] ?? null
+  const profile = profileRecord?.data ?? null
+  const progress = progressRows[0]?.data ?? null
+  const name = profile?.displayName?.trim() || user?.name || 'there'
+  const firstName = name.split(' ')[0]
+  const today = todayISO()
+  const todayMinutes = activity
+    .filter((a) => a.createdAt.slice(0, 10) === today)
+    .reduce((sum, a) => sum + (a.data.minutes || 0), 0)
+  const daysLeft = profile?.examDate ? daysBetween(today, profile.examDate) : null
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">
+            {greetingForHour(new Date().getHours())}, {firstName}
+          </h1>
+          <p className="mt-1 text-muted-foreground">
+            {profile
+              ? `You're on the ${profile.examTrack} track${profile.region ? ` · studying from ${profile.region}` : ''}. One sprint at a time.`
+              : 'Your study home base — rooms, streaks, and Gia are all here.'}
           </p>
-        )}
-        <ul className="grid gap-4 sm:grid-cols-3">
-          {latest.map((room) => (
-            <li key={room.recordId} className="rounded-2xl border bg-card p-5 shadow-sm">
-              <h3 className="font-semibold leading-snug">{room.data.name}</h3>
-              <div className="mt-2">
-                <Badge variant="secondary">{room.data.subject}</Badge>
-              </div>
-              {room.data.topic && (
-                <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{room.data.topic}</p>
-              )}
-              <Link
-                to={`/room?id=${room.recordId}`}
-                className="mt-3 inline-block text-sm font-medium text-primary underline"
-              >
-                Join room →
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="mt-10 grid gap-4 sm:grid-cols-3">
-        {[
-          {
-            title: '⏱ Sprint together',
-            body: 'Start a 25-minute focus sprint and the whole room counts down with you. Small steps, big grades.',
-          },
-          {
-            title: '📝 Notes that build themselves',
-            body: 'One shared notebook per room — formulas, definitions and past-paper tricks, written by everyone, live.',
-          },
-          {
-            title: '🤖 Meet Gia',
-            body: 'Stuck at 11pm? Gia explains topics step by step, quizzes you, and helps plan your revision.',
-          },
-        ].map((f) => (
-          <div key={f.title} className="rounded-2xl border bg-card p-5 shadow-sm">
-            <h3 className="font-semibold">{f.title}</h3>
-            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{f.body}</p>
+        </div>
+        {profile?.examDate && daysLeft !== null && (
+          <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-[var(--shadow-card)]">
+            <CalendarClock className="h-8 w-8 text-primary" aria-hidden />
+            <div>
+              <p className="text-xl font-bold leading-none tabular-nums">
+                {daysLeft > 0
+                  ? `${daysLeft} day${daysLeft === 1 ? '' : 's'}`
+                  : daysLeft === 0
+                    ? "Today's the day"
+                    : 'Date passed'}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {daysLeft >= 0
+                  ? `until your ${profile.examTrack} exam · ${profile.examDate}`
+                  : 'Set a new exam date in Settings'}
+              </p>
+            </div>
           </div>
-        ))}
-      </section>
+        )}
+      </header>
+
+      {!profile && profileStatus === 'loading' && (
+        <p className="text-sm text-muted-foreground">Loading your dashboard…</p>
+      )}
+      {!profile && profileStatus === 'ready' && (
+        <ProfileSetupCard userId={uid} defaultName={user?.name ?? ''} />
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <ProgressCard progress={progress} todayMinutes={todayMinutes} />
+        <WeeklyProgress activity={activity} />
+      </div>
+
+      <ReadinessCard userId={uid} examTrack={profile?.examTrack ?? ''} />
+
+      <RecommendedRooms rooms={rooms} examTrack={profile?.examTrack ?? ''} />
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+        <ActivityFeed activity={activity} />
+        <DailyChallengePanel />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <BadgesCard badges={myBadges} />
+        {profileRecord ? (
+          <AvatarCard profile={profileRecord} />
+        ) : (
+          <section
+            aria-label="Your avatar"
+            className="rounded-3xl border border-border bg-card p-6 shadow-[var(--shadow-card)]"
+          >
+            <h2 className="font-semibold">Your avatar</h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              Finish your profile above and you'll be able to build the avatar
+              that represents you in rooms, battles and the leaderboard.
+            </p>
+          </section>
+        )}
+      </div>
+
+      <nav aria-label="Quick access" className="grid gap-4 pb-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link
+          to="/rooms"
+          className="rounded-3xl border border-border bg-card p-5 font-medium shadow-[var(--shadow-card)] transition-colors hover:bg-accent"
+        >
+          Find a study room
+          <span className="mt-1 block text-sm font-normal text-muted-foreground">
+            Join a live room or open your own
+          </span>
+        </Link>
+        <Link
+          to="/assistant"
+          className="rounded-3xl border border-border bg-card p-5 font-medium shadow-[var(--shadow-card)] transition-colors hover:bg-accent"
+        >
+          Ask Gia
+          <span className="mt-1 block text-sm font-normal text-muted-foreground">
+            Explanations, quizzes and revision plans
+          </span>
+        </Link>
+        <Link
+          to="/academy"
+          className="rounded-3xl border border-border bg-card p-5 font-medium shadow-[var(--shadow-card)] transition-colors hover:bg-accent"
+        >
+          Examination Academy
+          <span className="mt-1 block text-sm font-normal text-muted-foreground">
+            Syllabus checklists, timed assessments and analytics
+          </span>
+        </Link>
+        <Link
+          to="/leaderboard"
+          className="rounded-3xl border border-border bg-card p-5 font-medium shadow-[var(--shadow-card)] transition-colors hover:bg-accent"
+        >
+          Weekly leaderboard
+          <span className="mt-1 block text-sm font-normal text-muted-foreground">
+            This week's XP race — opt in to appear
+          </span>
+        </Link>
+        <Link
+          to="/relay"
+          className="rounded-3xl border border-border bg-card p-5 font-medium shadow-[var(--shadow-card)] transition-colors hover:bg-accent"
+        >
+          Global Study Relay
+          <span className="mt-1 block text-sm font-normal text-muted-foreground">
+            Your minutes push a worldwide team goal
+          </span>
+        </Link>
+        <Link
+          to="/settings"
+          className="rounded-3xl border border-border bg-card p-5 font-medium shadow-[var(--shadow-card)] transition-colors hover:bg-accent"
+        >
+          Settings
+          <span className="mt-1 block text-sm font-normal text-muted-foreground">
+            Profile, exam date and preferences
+          </span>
+        </Link>
+      </nav>
     </div>
   )
 }

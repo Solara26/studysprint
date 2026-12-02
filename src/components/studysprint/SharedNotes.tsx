@@ -7,8 +7,9 @@
 
 import { useYjsRoom } from 'deepspace'
 import { Textarea } from '../ui'
+import NoteSummary from './NoteSummary'
 
-export default function SharedNotes({ roomId }: { roomId: string }) {
+export default function SharedNotes({ roomId, subject }: { roomId: string; subject?: string }) {
   const { text, setText, synced, canWrite } = useYjsRoom(roomId, 'notes')
 
   return (
@@ -30,6 +31,7 @@ export default function SharedNotes({ roomId }: { roomId: string }) {
           ? 'Notes sync live for everyone in this room — build them together.'
           : 'Syncing…'}
       </p>
+      {synced && <NoteSummary roomId={roomId} subject={subject ?? 'General study'} notesText={text} />}
     </div>
   )
 }

@@ -93,6 +93,7 @@
 
   /* Animations */
   --animate-pulse-glow: pulse-glow 2s ease-in-out infinite;
+  --animate-gia-float: gia-float 3.5s ease-in-out infinite;
 }
 
 /* Theme override blocks live in `themes.css` — imported above. */
@@ -103,6 +104,46 @@
  */
 @keyframes animate-in {
   from { opacity: var(--tw-enter-opacity, 1); transform: translate3d(var(--tw-enter-translate-x, 0), var(--tw-enter-translate-y, 0), 0) scale3d(var(--tw-enter-scale, 1), var(--tw-enter-scale, 1), var(--tw-enter-scale, 1)) rotate(var(--tw-enter-rotate, 0)); }
+}
+
+/* Gia mascot gentle float (brand component: components/brand/GiaMascot). */
+@keyframes gia-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gia-float { animation: none; }
+}
+
+/*
+ * Accessibility safety nets (Phase 6, WCAG 2.2 AA pass).
+ *
+ * Focus visibility: components mostly carry their own ring utilities,
+ * but a plain <button> or <a> added without one must never be
+ * focus-invisible. This global :focus-visible outline is the floor —
+ * component rings layer on top of it, never instead of it.
+ */
+:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+
+/*
+ * Reduced motion, app-wide: a student who asks their OS for reduced
+ * motion gets a calm app — no floats, fades, slides, or smooth
+ * scrolling anywhere, including SDK components. (The Gia float rule
+ * above predates this blanket rule and is kept for clarity.)
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @keyframes animate-out {
