@@ -16,6 +16,76 @@
  *   4. Switch to it via `data-theme` on <html> in index.html.
  */
 
+/* StudySprint — the brand light theme (Phase 1). Palette per the upgrade
+ * spec: purple primary, navy text/surfaces, mint-green secondary, warm
+ * yellow highlights, white cards, and a generous --radius for the
+ * rounded-card language. */
+[data-theme="studysprint"] {
+  color-scheme: light;
+  --color-background: #f7f5ff;
+  --color-foreground: #1d1b4b;
+  --color-card: #ffffff;
+  --color-card-foreground: #1d1b4b;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #1d1b4b;
+  --color-primary: #7c3aed;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #d8f5e7;
+  --color-secondary-foreground: #14532d;
+  --color-muted: #efeafd;
+  --color-muted-foreground: #57517e;
+  --color-accent: #fef3c7;
+  --color-accent-foreground: #713f12;
+  /* #b91c1c (not the brighter #dc2626): destructive TEXT on the light
+   * background measured 4.48:1 — a hair under WCAG AA's 4.5:1. The
+   * darker red passes as text (5.9:1) and with white on top (6.5:1).
+   * Verified numerically in the Phase 6 contrast audit. */
+  --color-destructive: #b91c1c;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #e2dcf5;
+  --color-input: #ddd5f3;
+  --color-ring: #7c3aed;
+  --radius: 1rem;
+  --shadow-card: 0 1px 3px 0 rgba(76, 29, 149, 0.08);
+  --shadow-card-hover: 0 4px 14px 0 rgba(76, 29, 149, 0.14);
+  --color-shell: #efeafd;
+  --color-shell-panel: #ffffff;
+}
+
+/* StudySprint Dark — navy surfaces, lighter violet primary for contrast,
+ * same mint/yellow accents and rounded shape as the light theme. */
+[data-theme="studysprint-dark"] {
+  color-scheme: dark;
+  --color-background: #0d1130;
+  --color-foreground: #eceaff;
+  --color-card: #171d42;
+  --color-card-foreground: #eceaff;
+  --color-popover: #171d42;
+  --color-popover-foreground: #eceaff;
+  --color-primary: #a78bfa;
+  --color-primary-foreground: #1d1b4b;
+  --color-secondary: #123f31;
+  --color-secondary-foreground: #a7f3d0;
+  --color-muted: #1a2050;
+  --color-muted-foreground: #a5a3cc;
+  --color-accent: #4a3a10;
+  --color-accent-foreground: #fde68a;
+  /* #ef4444 failed AA twice in the Phase 6 contrast audit: as text on
+   * card (4.32:1) and with white text on top (3.76:1). The lighter red
+   * passes as text on both dark surfaces (6+:1), paired with a very
+   * dark red foreground (5.8:1) instead of white. */
+  --color-destructive: #f87171;
+  --color-destructive-foreground: #450a0a;
+  --color-border: rgba(167, 139, 250, 0.28);
+  --color-input: rgba(167, 139, 250, 0.34);
+  --color-ring: #a78bfa;
+  --radius: 1rem;
+  --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.4);
+  --shadow-card-hover: 0 4px 14px 0 rgba(0, 0, 0, 0.5);
+  --color-shell: #090d24;
+  --color-shell-panel: #171d42;
+}
+
 /* Paper — light example theme; shows the full token contract incl.
  * `color-scheme: light`. Replace or delete it once the app has its own. */
 [data-theme="paper"] {

@@ -4,12 +4,37 @@
   To switch themes, change `data-theme` to any id defined in src/themes.ts.
   Color values per theme live in src/themes.css.
 -->
-<html lang="en" data-theme="paper">
+<html lang="en" data-theme="studysprint">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" href="/favicon.ico" />
     <title>StudySprint — study together, sprint to success</title>
+    <!-- PWA (Phase 6): installable app shell. The service worker is
+         hand-rolled in public/sw.js and registered from src/main.tsx
+         in production builds only. theme-color follows the OS scheme;
+         the in-app light/dark toggle is a separate, app-level choice. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f5ff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d1130" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="StudySprint" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!--
+      Apply the visitor's stored theme before first paint so a returning
+      dark-mode user never sees a light flash. The key and ids must match
+      src/lib/theme.ts / src/themes.ts.
+    -->
+    <script>
+      try {
+        var t = localStorage.getItem('studysprint-theme')
+        if (t === 'studysprint' || t === 'studysprint-dark' || t === 'slate' || t === 'paper') {
+          document.documentElement.setAttribute('data-theme', t)
+        }
+      } catch (e) { /* storage unavailable — default theme stands */ }
+    </script>
     <!--
       First-paint background, keyed to the data-theme attribute above.
       Without this the browser paints white until the CSS bundle arrives —
@@ -18,7 +43,9 @@
       adding or editing themes.
     -->
     <style>
-      html { background-color: #0a0a0a; color-scheme: dark; }
+      html { background-color: #f7f5ff; color-scheme: light; }
+      html[data-theme="studysprint-dark"] { background-color: #0d1130; color-scheme: dark; }
+      html[data-theme="slate"] { background-color: #0a0a0a; color-scheme: dark; }
       html[data-theme="paper"] { background-color: #ffffff; color-scheme: light; }
       /* Add one line per theme you create, mirroring its --color-background. */
     </style>

@@ -34,8 +34,8 @@ import {
   loggableError,
 } from 'deepspace/worker'
 import type { AgentToolAccessResult, AgentToolRouteOptions, ChatTurn } from 'deepspace/worker'
-import { schemas } from '../schemas.js'
-import { buildSystemPrompt } from './tools.js'
+import { buildGiaSystemPrompt, EMPTY_GIA_CONTEXT, type GiaStudentContext } from './gia-prompt.js'
+import { buildGiaTools } from './gia-tools.js'
 // Type-only — TypeScript strips these at runtime, so no circular import
 // with worker.ts (which imports `registerAiChatRoutes` from this file).
 import type { Env, AppContext } from '../../worker.js'
@@ -55,6 +55,106 @@ function recordRoomStub(env: Env): DurableObjectStub {
 // Cap on user-supplied content length. Far above any realistic message;
 // blocks accidental DoS via megabyte payloads.
 const MAX_USER_CONTENT_LENGTH = 100_000
+
+// ── Gia turn rate limit (Phase 6) ────────────────────────────────────
+// A per-user sliding window on streamed chat turns, enforced here in
+// the worker where the client can't clear it (the client-side guard
+// in src/lib/rate-limit.ts is the friendly first line; this is the
+// backstop). 20 turns/minute is far above any human study pace and
+// exists to stop runaway loops from burning a student's credit pool.
+//
+// HONEST LIMIT: the counters live in this worker isolate's memory.
+// Cloudflare may run several isolates, so the effective ceiling is
+// (limit × isolates), and counters reset when an isolate recycles.
+// It is a best-effort abuse brake, not a billing-grade quota — the
+// platform's own credit system remains the hard boundary.
+const GIA_TURN_MAX = 20
+const GIA_TURN_WINDOW_MS = 60_000
+const giaTurnHits = new Map<string, number[]>()
+
+function giaTurnAllowed(userId: string): boolean {
+  const now = Date.now()
+  const hits = (giaTurnHits.get(userId) ?? []).filter(
+    (t) => now - t < GIA_TURN_WINDOW_MS,
+  )
+  if (hits.length >= GIA_TURN_MAX) {
+    giaTurnHits.set(userId, hits)
+    return false
+  }
+  hits.push(now)
+  giaTurnHits.set(userId, hits)
+  return true
+}
+
+// ============================================================================
+// Gia's personal context — the student's own profile, progress, and
+// recent activity, read as the student through the same executor the
+// tools use. Best-effort: any failure degrades to the generic persona,
+// never to a failed chat.
+// ============================================================================
+
+type Executor = ReturnType<typeof createUserToolExecutor>
+
+function rowsOf(result: unknown): Array<Record<string, unknown>> {
+  if (!result || typeof result !== 'object') return []
+  const r = result as { success?: boolean; data?: { records?: unknown } }
+  if (r.success === false) return []
+  if (!Array.isArray(r.data?.records)) return []
+  return r.data.records.map((rec) => {
+    const data = (rec as { data?: unknown } | null)?.data
+    return data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
+  })
+}
+
+function strField(row: Record<string, unknown>, key: string): string {
+  const v = row[key]
+  return typeof v === 'string' ? v : ''
+}
+
+function numField(row: Record<string, unknown>, key: string): number {
+  const v = row[key]
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0
+}
+
+async function loadGiaStudentContext(
+  executor: Executor,
+  userId: string,
+): Promise<GiaStudentContext> {
+  const query = async (
+    collection: string,
+    params: Record<string, unknown>,
+  ): Promise<Array<Record<string, unknown>>> => {
+    try {
+      return rowsOf(await executor('records.query', { collection, ...params }))
+    } catch {
+      return []
+    }
+  }
+
+  const [profiles, progressRows, activityRows] = await Promise.all([
+    query('profiles', { where: { userId }, limit: 1 }),
+    query('progress', { where: { userId }, limit: 1 }),
+    query('activity', { where: { userId }, orderBy: 'createdAt', orderDir: 'desc', limit: 5 }),
+  ])
+
+  const profile = profiles[0] ?? {}
+  const progress = progressRows[0] ?? {}
+  return {
+    ...EMPTY_GIA_CONTEXT,
+    displayName: strField(profile, 'displayName'),
+    examTrack: strField(profile, 'examTrack'),
+    examDate: strField(profile, 'examDate'),
+    xp: numField(progress, 'xp'),
+    level: numField(progress, 'level') || 1,
+    streakDays: numField(progress, 'streakDays'),
+    totalMinutes: numField(progress, 'totalMinutes'),
+    totalSprints: numField(progress, 'totalSprints'),
+    dailyGoalMinutes: numField(progress, 'dailyGoalMinutes'),
+    recentActivity: activityRows
+      .map((row) => strField(row, 'label'))
+      .filter((label) => label.length > 0),
+  }
+}
 
 // Derive a chat title from the first user message — first non-empty line,
 // trimmed to ~50 chars with an ellipsis.
@@ -151,6 +251,13 @@ export function registerAiChatRoutes(
     const jwt = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : ''
     if (!jwt) return c.json({ error: 'Unauthorized' }, 401)
 
+    if (!giaTurnAllowed(auth.userId)) {
+      return c.json(
+        { error: "You're sending messages to Gia very fast — give her a moment and try again." },
+        429,
+      )
+    }
+
     const { chatId, userMessageId, content, modelId } = await c.req.json<{
       chatId?: string
       userMessageId?: string
@@ -240,7 +347,15 @@ export function registerAiChatRoutes(
       provider: selectedModel.provider,
       modelId: usedModelId,
     }
-    const baseSystem = buildSystemPrompt(c.env.APP_NAME, schemas)
+
+    // One executor for the whole turn: it loads Gia's personal context,
+    // then backs her tools — all running as the verified student, in the
+    // room the access grant admitted them to, aborted with the request.
+    const executor = createUserToolExecutor(c.env, auth.userId, c.req.raw.signal, {
+      room: access.room,
+    })
+    const studentContext = await loadGiaStudentContext(executor, auth.userId)
+    const baseSystem = buildGiaSystemPrompt(c.env.APP_NAME, studentContext)
 
     // Compaction inserts at most one summary system message at index 0; fold
     // it into the top-level `system` so we don't pass two system roles. Then
@@ -251,16 +366,24 @@ export function registerAiChatRoutes(
     const systemText = summary ? `${baseSystem}\n\n${summary.content}` : baseSystem
     const messages = turnsToCoreMessages(summary ? rest : prepared)
 
-    // The SDK executor runs each tool as the verified user, in the room the
-    // access grant admitted them to, and forwards the route's abort signal, so
-    // a tool fetch in flight is cancelled if the client navigates away
-    // mid-stream. The local assistant routes use the same executor and
-    // context, and streamDeepSpaceAgent caps each tool result for the model,
-    // keeping both surfaces' tool behavior identical.
-    const tools = buildTools(
-      createUserToolExecutor(c.env, auth.userId, c.req.raw.signal, { room: access.room }),
-      { env: c.env, userId: auth.userId, request: c.req.raw },
-    )
+    // Gia's tool surface is deliberately NOT the generic data-agent one:
+    // she keeps the read-only record tools (query/get, schema, current
+    // user) so she can look up the student's own sets, decks, and plans,
+    // but the record-mutation tools are removed — a tutor must never be
+    // talked into editing or deleting app data. Her only write path is
+    // the fixed-purpose gia_save_* tools (save a practice set, a deck, a
+    // plan, a summary, a teach-back score). The local-assistant routes
+    // build their own tools from the same factory and keep the full
+    // data-assistant surface, unchanged.
+    const tools = buildTools(executor, {
+      env: c.env,
+      userId: auth.userId,
+      request: c.req.raw,
+    })
+    delete tools.records_create
+    delete tools.records_update
+    delete tools.records_delete
+    Object.assign(tools, buildGiaTools(executor, auth.userId))
 
     // Allocate the assistant row id BEFORE streaming starts so we can echo it
     // back via a response header. The client tags its in-flight overlay with

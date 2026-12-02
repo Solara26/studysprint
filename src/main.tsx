@@ -6,6 +6,18 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { installStaleChunkRecovery } from './stale-chunk-recovery'
 import './styles.css'
 
+// PWA (Phase 6): register the hand-rolled service worker (public/sw.js)
+// in production builds only — in dev it would fight Vite's HMR and the
+// DeepSpace dev server. Registration failures are non-fatal: the app
+// works exactly as before without the offline shell.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').catch(() => {
+      // No offline shell on this browser — nothing else to do.
+    })
+  })
+}
+
 async function main() {
   const root = document.getElementById('root')!
   const router = createBrowserRouter(routes)

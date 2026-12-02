@@ -20,6 +20,9 @@ import { Outlet } from 'react-router-dom'
 import { DeepSpaceAuthProvider, useAuthStatus } from 'deepspace'
 import { RecordProvider, RecordScope, AgentTools } from 'deepspace'
 import Navigation from '../../components/Navigation'
+import MobileBottomNav from '../../components/MobileBottomNav'
+import OfflineBanner from '../../components/OfflineBanner'
+import InstallPrompt from '../../components/InstallPrompt'
 import { useToast } from '@/components/ui'
 import { APP_NAME, SCOPE_ID } from '../../constants'
 import { schemas } from '../../schemas'
@@ -32,12 +35,25 @@ export default function AppLayout() {
       <title>{APP_NAME}</title>
       <AuthBoot>
         <div className="flex h-screen flex-col bg-background overflow-hidden">
+          {/* Skip link (Phase 6): the first thing a keyboard or screen-
+              reader user meets; invisible until focused. */}
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:font-medium focus:text-primary-foreground"
+          >
+            Skip to content
+          </a>
           <Navigation />
-          <main className="flex-1 overflow-y-auto min-h-0">
+          <OfflineBanner />
+          <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto min-h-0">
             <Suspense fallback={<div className="flex items-center justify-center h-full text-muted-foreground">Loading...</div>}>
               <Outlet />
             </Suspense>
           </main>
+          {/* In-flow at the bottom of the column: always visible on
+              mobile, never overlapping content (only <main> scrolls). */}
+          <MobileBottomNav />
+          <InstallPrompt />
         </div>
       </AuthBoot>
     </DeepSpaceAuthProvider>

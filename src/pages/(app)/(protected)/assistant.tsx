@@ -19,18 +19,71 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
+  CalendarRange,
+  Crosshair,
+  GraduationCap,
   History,
+  Layers,
+  ListChecks,
+  MessagesSquare,
   PanelRightClose,
   PanelRightOpen,
   Pencil,
   Plus,
+  Sparkles,
   X,
 } from 'lucide-react'
 import { useAuth, AuthOverlay, getAuthToken, useQuery } from 'deepspace'
 // Paths resolve post-install (page → src/pages/, components → src/components/).
 import { ChatPanel } from '../../../components/ChatPanel'
 import { GIA_MODELS } from '../../../components/studysprint/StudyBuddy'
+import GiaMascot from '../../../components/brand/GiaMascot'
+import PracticeStudio from '../../../components/gia/PracticeStudio'
+import FlashcardStudio from '../../../components/gia/FlashcardStudio'
+import PlanStudio from '../../../components/gia/PlanStudio'
+import TeachGia from '../../../components/gia/TeachGia'
+import WeakSpots from '../../../components/gia/WeakSpots'
+
+/** The Gia hub's modes. 'tutor' is the welcome + free chat (the panel on
+ * the right); the rest are the structured studios in the main pane. */
+const GIA_MODES = [
+  { id: 'tutor', label: 'Tutor', icon: MessagesSquare },
+  { id: 'practice', label: 'Practice', icon: ListChecks },
+  { id: 'flashcards', label: 'Flashcards', icon: Layers },
+  { id: 'plan', label: 'Study plan', icon: CalendarRange },
+  { id: 'teach', label: 'Teach Gia', icon: GraduationCap },
+  { id: 'weak', label: 'Weak spots', icon: Crosshair },
+] as const
+
+type GiaMode = (typeof GIA_MODES)[number]['id']
+
+/** Starter prompts shown in Gia's empty state — study tasks, not scaffold text. */
+const GIA_PROMPTS = [
+  'Explain a topic step by step — try me on photosynthesis',
+  'Quiz me: 5 questions on CSEC Mathematics',
+  'Build me a two-week revision plan for my Regents exam',
+  'Give me practice questions on quadratic equations, with answers',
+]
+
+const GIA_ABILITIES = [
+  {
+    icon: Sparkles,
+    title: 'Explain anything',
+    body: 'Step-by-step explanations at your level — ask for a simpler version or a harder example any time.',
+  },
+  {
+    icon: ListChecks,
+    title: 'Quiz you',
+    body: 'Practice questions with answers and marking tips, matched to Regents, CSEC and CAPE syllabuses.',
+  },
+  {
+    icon: CalendarRange,
+    title: 'Plan your revision',
+    body: 'Tell Gia your exam date and weak topics and she will map out a realistic study plan.',
+  },
+]
 
 const CHAT_W_MIN = 320
 const CHAT_W_MAX = 720
@@ -74,7 +127,16 @@ function formatRelative(ts?: string): string {
 
 export default function AiChatPage() {
   const { isLoaded, isSignedIn, userId } = useAuth()
+  const [searchParams] = useSearchParams()
   const [showAuth, setShowAuth] = useState(false)
+  // Deep links from the Examination Academy land on a specific mode,
+  // pre-filtered: /assistant?mode=practice&subject=CSEC%20Mathematics
+  const [mode, setMode] = useState<GiaMode>(() => {
+    const m = searchParams.get('mode')
+    return GIA_MODES.some((x) => x.id === m) ? (m as GiaMode) : 'tutor'
+  })
+  const practiceSubject = searchParams.get('subject') ?? undefined
+  const practiceTopic = searchParams.get('topic') ?? undefined
   const [activeChatId, setActiveChatId] = useState<string | null>(null)
 
   const [chatOpen, setChatOpen] = useState<boolean>(loadOpen)
@@ -242,9 +304,10 @@ export default function AiChatPage() {
       <>
         <div className="flex h-full items-center justify-center px-4">
           <div className="max-w-md space-y-4 text-center">
-            <h2 className="text-xl font-semibold text-foreground">Sign in to use the assistant</h2>
+            <h2 className="text-xl font-semibold text-foreground">Sign in to chat with Gia</h2>
             <p className="text-sm text-muted-foreground">
-              The AI assistant inspects live app data using your permissions.
+              Gia, your AI study buddy, is ready when you are — sign in to ask
+              questions, get quizzed, and build your revision plan.
             </p>
             <button
               onClick={() => setShowAuth(true)}
@@ -263,12 +326,96 @@ export default function AiChatPage() {
 
   return (
     <div className="relative flex h-full min-h-0 w-full gap-2 bg-muted/40 p-2">
-      <div className="flex h-full min-h-0 flex-1 items-center justify-center rounded-xl border border-border bg-background">
-        <div className="max-w-md space-y-2 px-8 text-center">
-          <h2 className="text-lg font-medium tracking-tight text-foreground">Your app content</h2>
-          <p className="text-sm text-muted-foreground">
-            Talk to the assistant on the right — it can query your data with server-side tools.
-          </p>
+      <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background">
+        <div
+          className="flex shrink-0 flex-wrap gap-1.5 border-b border-border px-4 py-3"
+          role="tablist"
+          aria-label="Gia modes"
+        >
+          {GIA_MODES.map((m) => {
+            const active = mode === m.id
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setMode(m.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${
+                  active
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-input bg-card text-foreground hover:bg-accent'
+                }`}
+              >
+                <m.icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {m.label}
+              </button>
+            )
+          })}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {mode !== 'tutor' ? (
+            <div className="mx-auto w-full max-w-2xl px-5 py-6">
+              {mode === 'practice' && (
+                <PracticeStudio initialSubject={practiceSubject} initialTopic={practiceTopic} />
+              )}
+              {mode === 'flashcards' && <FlashcardStudio />}
+              {mode === 'plan' && <PlanStudio />}
+              {mode === 'teach' && <TeachGia />}
+              {mode === 'weak' && <WeakSpots />}
+            </div>
+          ) : (
+            <div className="flex min-h-full items-center justify-center">
+              <div className="w-full max-w-lg space-y-6 px-8 py-10 text-center">
+          <div className="flex justify-center">
+            <GiaMascot size={120} animated />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+              Meet Gia, your AI study buddy
+            </h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Gia is here around the clock — for the 11pm question, the
+              last-minute quiz, and the revision plan you keep meaning to
+              make. Chat with her in the panel, or pick a mode above —
+              Practice, Flashcards, Study plan, Teach Gia — and she will
+              build it with you and save it to your account.
+            </p>
+          </div>
+          <ul className="space-y-3 text-left">
+            {GIA_ABILITIES.map((ability) => (
+              <li key={ability.title} className="flex gap-3 rounded-2xl border border-border bg-card p-4">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
+                  <ability.icon className="h-4.5 w-4.5" aria-hidden="true" />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold text-foreground">{ability.title}</span>
+                  <span className="mt-0.5 block text-sm leading-relaxed text-muted-foreground">
+                    {ability.body}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => { void handleNew() }}
+              className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <MessagesSquare className="h-4 w-4" aria-hidden="true" />
+              Start a new chat with Gia
+            </button>
+            <Link
+              to="/rooms"
+              className="inline-flex items-center rounded-full border border-input bg-card px-5 py-2.5 text-sm font-medium transition-colors hover:bg-accent"
+            >
+              Open a study room
+            </Link>
+          </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -298,6 +445,7 @@ export default function AiChatPage() {
               userId={userId}
               onChatCreated={setActiveChatId}
               models={GIA_MODELS}
+              emptyStatePrompts={GIA_PROMPTS}
               disabled={creatingChat}
               className="!bg-transparent"
               compact
