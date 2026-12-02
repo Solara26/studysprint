@@ -127,6 +127,16 @@ export default function Landing() {
 
           <footer className="border-t border-[#e7e5e4] py-8 text-center text-sm text-[#57534e]">
             Made with care for students everywhere. You've got this — one sprint at a time. 💛
+            <div className="mt-3">
+              <a
+                href="https://islandexamgenius.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-[#b45309] hover:underline"
+              >
+                🧠 Need past papers & AI tutoring? Try Island Exam Genius →
+              </a>
+            </div>
           </footer>
         </main>
       </div>
